@@ -1,0 +1,24 @@
+{
+  "manifestVersion": 2,
+  "id": "you-should-know",
+  "name": "You Should Know",
+  "version": "0.1.0",
+  "description": "Shows the notes from Claude Code's built-in \"You should know\" mod, which Orca chat tabs cannot draw.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "you-should-know",
+        "title": "You Should Know",
+        "icon": "lightbulb",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  }
+}
