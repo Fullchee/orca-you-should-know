@@ -2,12 +2,14 @@
 export {}
 
 declare module 'orca' {
+  /** Each Claude Code session id's notes, newest first. */
+  type NotesBySession = Record<string, string[]>
+
   interface PluginRequests {
-    /** The mod's notes, newest first. */
-    'tips.get': { output: { tips: string[] } }
+    'notes.get': { output: { bySession: NotesBySession } }
   }
   interface PluginPanelEvents {
-    /** Posted to every open panel when the mod writes a new note. */
-    'tips.changed': { tips: string[] }
+    /** Posted to every open panel when a session gets a new note. */
+    'notes.changed': { bySession: NotesBySession }
   }
 }

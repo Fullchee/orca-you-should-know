@@ -1,22 +1,37 @@
 import { assert, mockHost, mount, test } from 'orca/testing'
 import * as panel from './panel'
 
-test('shows the latest note first and updates when the worker posts', async () => {
-  const host = mockHost({ requests: { 'tips.get': () => ({ tips: ['newest', 'older'] }) } })
+const agentsList = {
+  agents: [
+    { terminalId: 't1', title: 'claude: tests', agent: 'claude', state: 'done', stateStartedAt: 0, sessionId: 's1' },
+    { terminalId: 't2', title: 'chat tab', agent: 'claude', state: 'done', stateStartedAt: 0, sessionId: 's2' }
+  ]
+}
+
+test("shows only the focused workspace's sessions and updates on new notes", async () => {
+  const host = mockHost({
+    results: { 'agents.list': agentsList },
+    requests: { 'notes.get': () => ({ bySession: { s1: ['newest', 'older'], other: ['elsewhere'] } }) }
+  })
   const view = await mount(panel, { host })
+  assert.ok(view.find({ text: 'claude: tests' }))
   assert.ok(view.find({ text: /newest/ }))
   assert.ok(view.find({ text: 'older' }))
+  assert.equal(view.find({ text: /elsewhere/ }), null)
+  assert.equal(view.find({ text: 'chat tab' }), null)
 
-  await view.post('tips.changed', { tips: ['brand new'] })
+  await view.post('notes.changed', { bySession: { s1: ['brand new'] } })
   assert.ok(view.find({ text: /brand new/ }))
-  assert.equal(view.find({ text: /older/ }), null)
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
 
-test('explains how to turn the mod on when there are no notes', async () => {
-  const host = mockHost({ requests: { 'tips.get': () => ({ tips: [] }) } })
+test('explains where notes come from when the workspace has none', async () => {
+  const host = mockHost({
+    results: { 'agents.list': agentsList },
+    requests: { 'notes.get': () => ({ bySession: {} }) }
+  })
   const view = await mount(panel, { host })
-  assert.ok(view.find({ label: 'No notes yet' }))
+  assert.ok(view.find({ label: 'No notes in this workspace' }))
   await view.unmount()
 })

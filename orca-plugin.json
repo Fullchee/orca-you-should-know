@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "you-should-know",
   "name": "You Should Know",
-  "version": "0.1.0",
-  "description": "Shows the notes from Claude Code's built-in \"You should know\" mod, which Orca chat tabs cannot draw.",
+  "version": "0.2.0",
+  "description": "Shows the notes Claude Code's built-in \"You should know\" mod made in the focused workspace's terminal sessions.",
   "engines": {
     "orca": ">=1.4.246"
   },
@@ -19,6 +19,22 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      }
     ]
-  }
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "workspace:read"
+    }
+  ]
 }
