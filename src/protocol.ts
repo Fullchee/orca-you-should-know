@@ -2,8 +2,10 @@
 export {}
 
 declare module 'orca' {
-  /** Each Claude Code session id's notes, newest first. */
-  type NotesBySession = Record<string, string[]>
+  /** A chat's title and its notes, newest first. */
+  type SessionNotes = { title?: string; notes: string[] }
+  /** By Claude Code session id. */
+  type NotesBySession = Record<string, SessionNotes>
 
   interface PluginRequests {
     'notes.get': { output: { bySession: NotesBySession } }

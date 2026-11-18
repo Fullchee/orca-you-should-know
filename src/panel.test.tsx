@@ -11,16 +11,16 @@ const agentsList = {
 test("shows only the focused workspace's sessions and updates on new notes", async () => {
   const host = mockHost({
     results: { 'agents.list': agentsList },
-    requests: { 'notes.get': () => ({ bySession: { s1: ['newest', 'older'], other: ['elsewhere'] } }) }
+    requests: { 'notes.get': () => ({ bySession: { s1: { title: 'Fix login', notes: ['newest', 'older'] }, other: { notes: ['elsewhere'] } } }) }
   })
   const view = await mount(panel, { host })
-  assert.ok(view.find({ text: 'claude: tests' }))
+  assert.ok(view.find({ text: 'Fix login' }))
   assert.ok(view.find({ text: /newest/ }))
   assert.ok(view.find({ text: 'older' }))
   assert.equal(view.find({ text: /elsewhere/ }), null)
   assert.equal(view.find({ text: 'chat tab' }), null)
 
-  await view.post('notes.changed', { bySession: { s1: ['brand new'] } })
+  await view.post('notes.changed', { bySession: { s1: { notes: ['brand new'] } } })
   assert.ok(view.find({ text: /brand new/ }))
   assert.deepEqual(view.errors, [])
   await view.unmount()
