@@ -2,8 +2,10 @@
 export {}
 
 declare module 'orca' {
-  /** A chat's title and its notes, newest first. */
-  type SessionNotes = { title?: string; notes: string[] }
+  /** A mistake the agent made, and where a fix to its setup goes (a `/retro` category). */
+  type Lesson = { mistake: string; fix: string; category: string }
+  /** A chat's title, notes and lessons, newest first. */
+  type SessionNotes = { title?: string; notes: string[]; lessons?: Lesson[] }
   /** By Claude Code session id. */
   type NotesBySession = Record<string, SessionNotes>
 

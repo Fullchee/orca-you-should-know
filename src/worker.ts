@@ -3,7 +3,7 @@ import { open, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { askForNote } from './note'
+import { reviewChat, type Lesson } from './note'
 import { emptyTranscript, readChunk, type TranscriptState } from './transcript'
 
 // Orca chat tabs give Claude Code no display, so its "You should know" mod never runs there.
@@ -15,7 +15,7 @@ const SETTLE_MS = 30_000
 const NOTES = 'notes'
 const CHECKED_TURNS = 'checkedTurns'
 
-type NotesBySession = Record<string, { title?: string; notes: string[] }>
+type NotesBySession = Record<string, { title?: string; notes: string[]; lessons?: Lesson[] }>
 type TurnsBySession = Record<string, number>
 
 export function projectsDir(): string {
@@ -36,8 +36,9 @@ export async function readNewLines(path: string, state: TranscriptState): Promis
   }
 }
 
-export function addNote(notes: string[] | undefined, note: string): string[] {
-  return [note, ...(notes ?? []).filter((n) => n !== note)].slice(0, KEPT_PER_SESSION)
+export function addNewest<T>(items: T[] | undefined, item: T, key: (item: T) => string): T[] {
+  const others = (items ?? []).filter((other) => key(other) !== key(item))
+  return [item, ...others].slice(0, KEPT_PER_SESSION)
 }
 
 /** A session's first sighting starts its count, so old chats don't all get checked at once. */
@@ -65,13 +66,20 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       return
     }
     await orca.storage.set(CHECKED_TURNS, { ...checked, [sessionId]: state.turns })
-    const all = await notes()
-    const note = await askForNote(state.messages, all[sessionId]?.notes ?? [])
-    orca.log(`session ${sessionId} turn ${state.turns}: ${note ?? 'no note'}`)
-    if (!note) return
+    const session = (await notes())[sessionId] ?? { notes: [] }
+    const { note, lesson } = await reviewChat(state.messages, {
+      notes: session.notes,
+      lessons: session.lessons ?? []
+    })
+    orca.log(`session ${sessionId} turn ${state.turns}: ${note ?? 'no note'} | ${lesson?.mistake ?? 'no lesson'}`)
+    if (!note && !lesson) return
     const next = {
       ...(await notes()),
-      [sessionId]: { title: state.title, notes: addNote(all[sessionId]?.notes, note) }
+      [sessionId]: {
+        title: state.title,
+        notes: note ? addNewest(session.notes, note, (n) => n) : session.notes,
+        lessons: lesson ? addNewest(session.lessons, lesson, (l) => l.mistake) : session.lessons
+      }
     }
     await orca.storage.set(NOTES, next)
     orca.panels.post('notes.changed', { bySession: next })

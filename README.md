@@ -9,7 +9,15 @@ Orca chat tabs run Claude Code headless, so the mod's band above the prompt neve
 Claude Code's mod never runs in Orca chat tabs: it skips sessions with no display attached. This
 plugin does its job instead. The worker watches `~/.claude/projects/` for chat transcripts
 (`entrypoint: "orca"`). Every 5 prompts, once the chat has been quiet for 30 seconds, it sends the
-last 30 messages to `claude -p --model haiku` and asks for one thing you should know, or nothing.
+last 60 messages and tool calls to `claude -p --model haiku` and asks for two things, each optional:
+
+- **Note:** one thing you should know, such as a step the agent said it finished but didn't.
+- **Lesson:** like the `/retro` skill, a mistake the agent made (a failed command, a correction from
+  you) and the change to its setup that would prevent it: a `check`, reviewer `rule`, navigation
+  `pointer`, `failure-log` line, cheaper `tooling` or more `access`. The plugin only suggests; you
+  apply the fix.
+
+The worker includes the agent's tool calls and failed tool results, so Haiku can spot mistakes.
 The panel lists the notes for each chat in the focused workspace, newest first, 10 per chat.
 
 ## Limits

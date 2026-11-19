@@ -11,12 +11,14 @@ const agentsList = {
 test("shows only the focused workspace's sessions and updates on new notes", async () => {
   const host = mockHost({
     results: { 'agents.list': agentsList },
-    requests: { 'notes.get': () => ({ bySession: { s1: { title: 'Fix login', notes: ['newest', 'older'] }, other: { notes: ['elsewhere'] } } }) }
+    requests: { 'notes.get': () => ({ bySession: { s1: { title: 'Fix login', notes: ['newest', 'older'], lessons: [{ mistake: 'Ran the wrong test command.', fix: 'Add a make target.', category: 'tooling' }] }, other: { notes: ['elsewhere'] } } }) }
   })
   const view = await mount(panel, { host })
   assert.ok(view.find({ text: 'Fix login' }))
   assert.ok(view.find({ text: /newest/ }))
   assert.ok(view.find({ text: 'older' }))
+  assert.ok(view.find({ text: 'Ran the wrong test command.' }))
+  assert.ok(view.find({ text: /Add a make target/ }))
   assert.equal(view.find({ text: /elsewhere/ }), null)
   assert.equal(view.find({ text: 'chat tab' }), null)
 

@@ -1,7 +1,8 @@
 // Reads a Claude Code transcript (one JSON record per line) a chunk at a time.
 
-const KEPT_MESSAGES = 30
+const KEPT_MESSAGES = 60
 const MESSAGE_CHARS = 1500
+const TOOL_CHARS = 300
 
 export type TranscriptState = {
   /** Bytes already read. */
@@ -22,7 +23,14 @@ export function emptyTranscript(): TranscriptState {
   return { offset: 0, isChat: false, turns: 0, messages: [], partial: '' }
 }
 
-type ContentBlock = { type: string; text?: string }
+type ContentBlock = {
+  type: string
+  text?: string
+  name?: string
+  input?: unknown
+  is_error?: boolean
+  content?: string | ContentBlock[]
+}
 type TranscriptRecord = {
   type?: string
   subtype?: string
@@ -40,14 +48,37 @@ function textOf(content: string | ContentBlock[] | undefined): string {
     .join('\n')
 }
 
-function messageOf(record: TranscriptRecord): string | null {
-  if (record.isMeta) return null
-  const speaker = record.type === 'user' ? 'Person' : record.type === 'assistant' ? 'Agent' : null
-  if (!speaker) return null
+/** What the agent ran and which runs failed: a mistake usually shows up as a failed tool call. */
+function toolLinesOf(content: string | ContentBlock[] | undefined): string[] {
+  if (typeof content === 'string') return []
+  return (content ?? []).flatMap((block) => {
+    if (block.type === 'tool_use') {
+      return [`Agent ran ${block.name}: ${JSON.stringify(block.input).slice(0, TOOL_CHARS)}`]
+    }
+    if (block.type === 'tool_result' && block.is_error) {
+      return [`Tool failed: ${textOf(block.content).slice(0, TOOL_CHARS)}`]
+    }
+    return []
+  })
+}
+
+/** The person's prompt, or null when the record is not one. */
+function promptOf(record: TranscriptRecord): string | null {
+  if (record.type !== 'user' || record.isMeta) return null
   // Tool results arrive as user records with no text blocks, so they drop out here.
   const text = textOf(record.message?.content).trim()
   if (!text || text.startsWith('<')) return null
-  return `${speaker}: ${text.slice(0, MESSAGE_CHARS)}`
+  return `Person: ${text.slice(0, MESSAGE_CHARS)}`
+}
+
+function linesOf(record: TranscriptRecord): string[] {
+  const prompt = promptOf(record)
+  if (prompt) return [prompt]
+  if (record.isMeta) return []
+  const tools = toolLinesOf(record.message?.content)
+  if (record.type !== 'assistant') return tools
+  const text = textOf(record.message?.content).trim()
+  return text ? [`Agent: ${text.slice(0, MESSAGE_CHARS)}`, ...tools] : tools
 }
 
 export function readChunk(state: TranscriptState, chunk: string, bytes: number): TranscriptState {
@@ -65,10 +96,8 @@ export function readChunk(state: TranscriptState, chunk: string, bytes: number):
     }
     if (record.entrypoint === 'orca') isChat = true
     if (record.type === 'ai-title' && record.aiTitle) title = record.aiTitle
-    const message = messageOf(record)
-    if (!message) continue
-    messages.push(message)
-    if (record.type === 'user') turns += 1
+    if (promptOf(record)) turns += 1
+    messages.push(...linesOf(record))
   }
   return {
     offset: state.offset + bytes,

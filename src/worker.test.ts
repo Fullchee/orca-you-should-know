@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { notePrompt } from './note'
+import { parseReview, reviewPrompt } from './note'
 import { emptyTranscript, readChunk } from './transcript'
 import * as main from './worker'
 
@@ -12,17 +12,24 @@ const person = (text: string) =>
 const agent = (text: string) =>
   line({ type: 'assistant', entrypoint: 'orca', message: { content: [{ type: 'text', text }] } })
 
-test('counts prompts as turns and reads messages, skipping tool results and meta records', () => {
+test('counts prompts as turns and reads messages, tool calls and failed tool results', () => {
   const chunk =
     person('add tests') +
+    line({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'pytest' } }] } }) +
     line({ type: 'user', message: { content: [{ type: 'tool_result', content: 'ok' }] } }) +
+    line({ type: 'user', message: { content: [{ type: 'tool_result', is_error: true, content: [{ type: 'text', text: 'exit 1' }] }] } }) +
     line({ type: 'user', isMeta: true, message: { content: 'hidden' } }) +
     agent('Added them.') +
     line({ type: 'ai-title', aiTitle: 'Add tests' })
   const state = readChunk(emptyTranscript(), chunk, chunk.length)
   assert.equal(state.isChat, true)
   assert.equal(state.turns, 1)
-  assert.deepEqual(state.messages, ['Person: add tests', 'Agent: Added them.'])
+  assert.deepEqual(state.messages, [
+    'Person: add tests',
+    'Agent ran Bash: {"command":"pytest"}',
+    'Tool failed: exit 1',
+    'Agent: Added them.'
+  ])
   assert.equal(state.title, 'Add tests')
 })
 
@@ -59,14 +66,31 @@ test('checks a session every 5 turns, counting from when it is first seen', () =
 
 test('keeps ten notes per session, newest first, without duplicates', () => {
   const eleven = Array.from({ length: 11 }, (_, i) => `note ${i}`)
-  assert.equal(main.addNote(eleven, 'fresh').length, 10)
-  assert.deepEqual(main.addNote(['x', 'y'], 'y'), ['y', 'x'])
-  assert.deepEqual(main.addNote(undefined, 'first'), ['first'])
+  const same = (n: string) => n
+  assert.equal(main.addNewest(eleven, 'fresh', same).length, 10)
+  assert.deepEqual(main.addNewest(['x', 'y'], 'y', same), ['y', 'x'])
+  assert.deepEqual(main.addNewest(undefined, 'first', same), ['first'])
 })
 
 test('tells Haiku not to repeat earlier notes', () => {
-  assert.ok(notePrompt(['The agent skipped a test.']).includes('- The agent skipped a test.'))
-  assert.ok(!notePrompt([]).includes('Earlier notes'))
+  const lesson = { mistake: 'Ran pytest without the settings module.', fix: 'Add it.', category: 'check' }
+  const prompt = reviewPrompt({ notes: ['The agent skipped a test.'], lessons: [lesson] })
+  assert.ok(prompt.includes('- The agent skipped a test.'))
+  assert.ok(prompt.includes('- Ran pytest without the settings module.'))
+  assert.ok(!reviewPrompt({ notes: [], lessons: [] }).includes('Earlier'))
+})
+
+test('reads the review JSON and drops a lesson with an unknown category', () => {
+  const lesson = { mistake: 'm', fix: 'f', category: 'check' }
+  assert.deepEqual(parseReview(`Here: {"note": " n ", "lesson": ${JSON.stringify(lesson)}}`), {
+    note: 'n',
+    lesson
+  })
+  assert.deepEqual(parseReview('{"note": null, "lesson": {"mistake": "m", "fix": "f", "category": "vibes"}}'), {
+    note: null,
+    lesson: null
+  })
+  assert.throws(() => parseReview('NONE'))
 })
 
 test('answers the stored notes to the panel', async () => {
